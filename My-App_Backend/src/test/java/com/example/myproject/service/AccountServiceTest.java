@@ -3,6 +3,7 @@ package com.example.myproject.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -66,5 +67,34 @@ class AccountServiceTest {
         String json = new ObjectMapper().writeValueAsString(account);
 
         assertFalse(json.contains("\"password\""));
+    }
+
+    @Test
+    void successfulLoginCreatesAValidatedJwtWithoutReturningThePassword() {
+        AccountRepository repository = mock(AccountRepository.class);
+        PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+        AccountService service = new AccountService(repository, mock(TokenUtil.class), passwordEncoder);
+        Account account = new Account();
+        account.setEmail("user@example.test");
+        account.setPassword("legacy-password");
+        when(repository.findByEmail("user@example.test")).thenReturn(account);
+
+        var response = service.loginUser(Map.of(
+                "email", "user@example.test",
+                "password", "legacy-password"));
+
+        assertEquals(200, response.getStatusCode().value());
+        assertNotNull(response.getBody());
+        assertFalse(response.getBody().contains("legacy-password"));
+        assertTrue(response.getBody().contains("token"));
+
+        var tokenMatch = java.util.regex.Pattern
+                .compile("token=([^,}]+)")
+                .matcher(response.getBody());
+        assertTrue(tokenMatch.find());
+        String token = tokenMatch.group(1).replace("]", "").trim();
+        assertTrue(TokenService.isValidToken(token));
+        assertTrue(new TokenService().validateToken(token, "user@example.test"));
+        assertTrue(passwordEncoder.matches("legacy-password", account.getPassword()));
     }
 }
