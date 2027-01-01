@@ -7,6 +7,7 @@ import com.example.myproject.repository.BlogRepository;
 import com.example.myproject.service.AccountService;
 import com.example.myproject.service.BlogService;
 import com.example.myproject.service.PDFService;
+import com.example.myproject.util.TokenUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -39,17 +40,20 @@ public class RequestHandler {
     private final BlogRepository blogRepository;
     private final PDFService pdfService;
     private final BlogService blogService;
+    private final TokenUtil tokenUtil;
 
     public RequestHandler(AccountRepository accountRepository,
             AccountService accountService,
             BlogRepository blogRepository,
             PDFService pdfService,
-            BlogService blogService) {
+            BlogService blogService,
+            TokenUtil tokenUtil) {
         this.accountRepository = accountRepository;
         this.accountService = accountService;
         this.blogRepository = blogRepository;
         this.pdfService = pdfService;
         this.blogService = blogService;
+        this.tokenUtil = tokenUtil;
     }
 
     @PostMapping(path = "api/register", produces = "application/json")
@@ -69,8 +73,19 @@ public class RequestHandler {
     }
 
     @GetMapping(path = "api/account/{id}", produces = "application/json") // TODO: in getaccount umbenennen
-    public Account getAccountById(@PathVariable String id) { // TODO: Logger?
-        return accountRepository.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    public Account getAccountById(@PathVariable String id,
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        Account requester = authorization == null ? null : tokenUtil.getAccountFromToken(authorization);
+        if (requester == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        }
+
+        Account account = accountRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (!requester.getID().equals(account.getID())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return account;
     }
 
     @GetMapping(path = "api/dashboard", produces = "application/json")

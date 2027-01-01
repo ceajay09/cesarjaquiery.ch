@@ -40,7 +40,7 @@ public class SecurityConfig {
      * for most requests
      * while allowing unrestricted access to specified public endpoints. It sets up
      * basic authentication,
-     * disables CSRF protection for API compatibility, and enforces stateless
+     * excludes the stateless API routes from CSRF checks, and enforces stateless
      * session management.
      *
      * @param http HttpSecurity configuration object used to customize security
@@ -51,7 +51,7 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
-                .csrf(csrf -> csrf.disable())
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/**"))
                 .cors(withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .formLogin(f -> f.disable())

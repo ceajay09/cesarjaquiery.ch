@@ -7,7 +7,7 @@ on:
   pull_request:
     branches:
       - main
-    types: [closed]
+    types: [opened, synchronize, reopened]
   push:
     branches:
       - main
@@ -19,6 +19,8 @@ jobs:
 
   build-react:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     strategy:
       matrix:
         node-version: [22.x]
@@ -48,8 +50,11 @@ jobs:
         path: My-App_Frontend/dist
 
   push-to-aws:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: build-react
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
 
       
