@@ -9,12 +9,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 
@@ -25,15 +25,17 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @Service
 public class AccountService {
 
+    private static final Pattern BCRYPT_HASH = Pattern.compile("^\\$2[aby]\\$\\d{2}\\$[./A-Za-z0-9]{53}$");
     private final AccountRepository accountRepository;
     private final TokenUtil tokenUtil;
     private static final Logger logger = LogManager.getLogger(AccountService.class);
-    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final PasswordEncoder passwordEncoder;
 
     @Autowired
-    public AccountService(AccountRepository accountRepository, TokenUtil tokenUtil) {
+    public AccountService(AccountRepository accountRepository, TokenUtil tokenUtil, PasswordEncoder passwordEncoder) {
         this.accountRepository = accountRepository;
         this.tokenUtil = tokenUtil;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public ResponseEntity<String> registerUser(Map<String, String> request) {
@@ -49,7 +51,7 @@ public class AccountService {
         if (this.accountRepository.findByEmail(email) == null) {
             Account account = new Account();
             account.setEmail(email);
-            account.setPassword(password); //TODO: passwordEncoder.encode(password)
+            account.setPassword(passwordEncoder.encode(password));
             account.setFirstName(firstName);
             account.setLastName(lastName);
             account.setCompany(company);
@@ -93,7 +95,7 @@ public class AccountService {
 
         Account account = this.accountRepository.findByEmail(email);
         if (account != null) {
-            if (account.getPassword().equals(password)) { //TODO: use a secure method to verify hashed passwords
+            if (passwordMatchesAndUpgrade(account, password)) {
                 // Passwort korrekt und Account vorhanden
 
                 String responseMessage = account.getEmail() + " Correct login credentials";
@@ -121,6 +123,18 @@ public class AccountService {
 
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Incorrect login credentials");
         }
+    }
+
+    boolean passwordMatchesAndUpgrade(Account account, String password) {
+        String storedPassword = account.getPassword();
+        boolean isHashed = storedPassword != null && BCRYPT_HASH.matcher(storedPassword).matches();
+        boolean passwordMatches = storedPassword != null && password != null
+                && (isHashed ? passwordEncoder.matches(password, storedPassword) : storedPassword.equals(password));
+        if (passwordMatches && !isHashed) {
+            account.setPassword(passwordEncoder.encode(password));
+            accountRepository.save(account);
+        }
+        return passwordMatches;
     }
 
     public ResponseEntity<Account> getAccountInfoByToken(Authentication authentication) {
